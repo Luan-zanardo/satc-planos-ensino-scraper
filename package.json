@@ -1,0 +1,15 @@
+{
+  "name": "satc-planos-ensino-scraper",
+  "version": "1.0.0",
+  "description": "Scraper para extrair Planos de Ensino do portal SATC",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
+    "playwright": "^1.49.0"
+  }
+}
