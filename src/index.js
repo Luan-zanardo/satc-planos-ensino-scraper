@@ -4,7 +4,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { login } from './scraper/login.js';
 import { scrapePlanos } from './scraper/planos-ensino.js';
-import { saveResults, saveExcelResults } from './scraper/saver.js';
+import { saveToSupabase } from './scraper/saver.js';
+import { scrapeHorarios } from './scraper/horarios.js';
+import { scrapeAulasVirtuais } from './scraper/aulas-virtuais.js';
+
+
 
 dotenv.config();
 
@@ -43,10 +47,77 @@ async function main() {
     // 2. Scrape Teaching Plans
     const results = await scrapePlanos(page);
 
+    // 2.5 Scrape Schedules & Merge Data
+    try {
+      const horarios = await scrapeHorarios(page);
+      
+      // Merge schedule information into existing plans results
+      for (const disc of results) {
+        const matchingHorario = horarios.find(h => 
+          (h.codigo && disc.codigo && h.codigo === disc.codigo) || 
+          (h.nome.toLowerCase() === disc.disciplina.toLowerCase())
+        );
+        
+        if (matchingHorario) {
+          disc.fase = matchingHorario.fase;
+          disc.horario = matchingHorario.horario;
+          disc.sala = matchingHorario.sala;
+          disc.modalidade_disciplina = matchingHorario.modalidade;
+          disc.creditos = matchingHorario.creditos;
+        }
+      }
+
+      // Add any discipline from schedules page that wasn't found in plans
+      for (const h of horarios) {
+        const alreadyExists = results.some(disc => 
+          (h.codigo && disc.codigo && h.codigo === disc.codigo) || 
+          (disc.disciplina && h.nome.toLowerCase() === disc.disciplina.toLowerCase())
+        );
+        
+        if (!alreadyExists) {
+          results.push({
+            disciplina: h.nome,
+            codigo: h.codigo,
+            professor: null,
+            turma: h.turma,
+            periodo: h.semestre,
+            fase: h.fase,
+            horario: h.horario,
+            sala: h.sala,
+            modalidade_disciplina: h.modalidade,
+            creditos: h.creditos,
+            conteudo_programatico: []
+          });
+        }
+      }
+    } catch (horarioErr) {
+      console.error(`[ERROR] Falha ao extrair disciplinas / horários complementares: ${horarioErr.message}`);
+    }
+
+    // 2.7 Scrape Aulas Virtuais & Merge Professor Emails
+    try {
+      const aulasVirtuais = await scrapeAulasVirtuais(page);
+      for (const disc of results) {
+        // Encontra correspondência pelo período (semestre) e nome da disciplina
+        const match = aulasVirtuais.find(av =>
+          (av.semestre && disc.periodo && av.semestre === disc.periodo) &&
+          (av.disciplina.toLowerCase() === disc.disciplina.toLowerCase())
+        );
+
+        if (match) {
+          // Preenche ou atualiza o nome do professor e seu e-mail
+          if (match.professor) {
+            disc.professor = match.professor;
+          }
+          disc.professor_email = match.email;
+        }
+      }
+    } catch (aulasVirtuaisErr) {
+      console.error(`[ERROR] Falha ao extrair professores e e-mails das Aulas Virtuais: ${aulasVirtuaisErr.message}`);
+    }
+
     // 3. Save Results
-    const outputDir = path.join(__dirname, '../output');
-    saveResults(results, outputDir);
-    await saveExcelResults(results, outputDir);
+    await saveToSupabase(results);
 
     // 4. Console Summary
     const totalDisciplinas = results.length;
@@ -59,14 +130,9 @@ async function main() {
     console.log(`Disciplinas encontradas: ${totalDisciplinas}`);
     console.log(`Disciplinas processadas: ${totalDisciplinas - erroredDisciplinas}`);
     console.log(`Disciplinas com erro:    ${erroredDisciplinas}`);
-    console.log(`Conteúdos extraídos:    ${totalConteudos}`);
-    console.log('\nJSON:');
-    console.log('output/planos_ensino.json');
-    console.log('\nCSV:');
-    console.log('output/planos_ensino.csv');
-    console.log('\nEXCEL (Planilha por abas):');
-    console.log('output/planos_ensino.xlsx');
-    console.log('\n[OK] Processo concluído.');
+    console.log(`Aulas salvas no banco:   ${totalConteudos}`);
+    console.log('\n[OK] Processo concluído. Dados persistidos no Supabase.');
+
 
   } catch (err) {
     console.error(`\n[FATAL ERROR] O scraper falhou: ${err.message}`);

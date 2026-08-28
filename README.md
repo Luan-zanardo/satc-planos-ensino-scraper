@@ -1,6 +1,19 @@
-# SATC Planos de Ensino Scraper
+# SATC Planos de Ensino Scraper (Parte 1)
 
-Este é um scraper automatizado desenvolvido em Node.js utilizando a biblioteca **Playwright** para extrair o Conteúdo Programático dos Planos de Ensino das disciplinas atuais diretamente do portal acadêmico da SATC.
+Este é um scraper automatizado desenvolvido em Node.js utilizando a biblioteca **Playwright** para extrair o Conteúdo Programático dos Planos de Ensino das disciplinas diretamente do portal acadêmico da SATC e salvá-los no Supabase.
+
+Este projeto é a **primeira parte** do ecossistema. A segunda parte é o **Discy**, um painel acadêmico premium para visualizar esses dados de forma moderna.
+
+---
+
+## 🔄 Como o Ecossistema Funciona
+
+```text
+[Portal Acadêmico SATC] ──(Playwright Scraper)──> [Supabase DB] <──(Next.js WebApp)── [Discy]
+```
+
+1. **Scraper (Este Projeto)**: Acessa o portal, extrai as disciplinas/aulas e salva no Supabase.
+2. **[Discy](https://github.com/Luan-zanardo/Discy) (Parte 2)**: Conecta-se ao mesmo banco de dados e exibe os dados em uma interface moderna e responsiva.
 
 ---
 
@@ -8,49 +21,35 @@ Este é um scraper automatizado desenvolvido em Node.js utilizando a biblioteca 
 
 ### 1. Requisitos
 - **Node.js** (versão 18 ou superior)
-- **npm** (incluso com o Node.js)
 
-### 2. Instalar Dependências (Apenas na primeira vez)
-Abra um terminal na pasta do projeto e execute os comandos:
+### 2. Instalar Dependências
+Execute no terminal da pasta do projeto:
 ```bash
 npm install
 npx playwright install chromium
 ```
 
-### 3. Configurar suas Credenciais
-1. O arquivo [`.env`](file:///C:/Users/luanz/Desktop/horarios%20das%20disciplinas%20SATC/.env) **já foi criado** para você na raiz do projeto contendo suas credenciais inseridas anteriormente.
-2. Caso precise reiniciar as configurações ou compartilhar o projeto, você pode copiar o arquivo [`.env.example`](file:///C:/Users/luanz/Desktop/horarios%20das%20disciplinas%20SATC/.env.example), renomeá-lo para `.env` (removendo o `.example` do nome) e preencher os dados:
-   ```env
-   SATC_USERNAME=seu_usuario_ou_matricula
-   SATC_PASSWORD=sua_senha_do_portal
-   HEADLESS=true
-   ```
-   > 💡 **Dica:** O parâmetro `HEADLESS=true` faz o navegador rodar em segundo plano de forma muito mais rápida. Se quiser ver a automação abrindo e clicando na tela, mude para `HEADLESS=false`.
+### 3. Configurar as Credenciais
+Configure o arquivo [`.env`](file:///C:/Users/luanz/Desktop/horarios%20das%20disciplinas%20SATC/.env) na raiz do projeto com as seguintes variáveis:
+```env
+SATC_USERNAME=seu_usuario
+SATC_PASSWORD=sua_senha
+HEADLESS=true
 
-### 4. Executar a Automação
-Você pode rodar o scraper de duas formas:
-- **Duplo Clique (Mais Fácil)**: Basta dar um duplo clique no arquivo [`iniciar.bat`](file:///C:/Users/luanz/Desktop/horarios%20das%20disciplinas%20SATC/iniciar.bat) localizado na raiz do projeto.
-- **Via Terminal**: Execute o comando `npm start` no terminal da pasta do projeto.
+SUPABASE_URL=https://seu-projeto.supabase.co
+SUPABASE_KEY=sua-chave-anon-ou-service-role
+```
+> 💡 **Dica:** `HEADLESS=true` executa em segundo plano. Mude para `false` se quiser ver o navegador abrindo e clicando na tela.
 
----
+### 4. Criar o Banco de Dados (Supabase)
+Execute o script SQL contido no arquivo [`schema.sql`](file:///C:/Users/luanz/Desktop/horarios%20das%20disciplinas%20SATC/schema.sql) dentro do editor SQL do seu painel do Supabase antes de rodar o scraper pela primeira vez.
 
-## 📂 Estrutura de Arquivos de Saída
-
-Os arquivos coletados serão gravados na pasta `output/`:
-
-1. 📊 **`output/planos_ensino.xlsx` (Excel)**:
-   - **Aba "Geral Consolidado"**: Reúne as aulas de **todas** as matérias juntas, ordenadas em ordem cronológica por data. Possui uma coluna extra identificando a qual disciplina aquela aula pertence.
-   - **Abas Individuais**: Cada disciplina possui sua própria aba separada contendo as colunas: `Aula`, `Dia`, `Dia da Semana`, `Modalidade` (Presencial/EAD/Remoto), `Tipo` (Avaliação, Trabalho, Evento, Aula normal), `Descrição` e `Texto Original`.
-
-2. 📄 **`output/planos_ensino.json`**:
-   Estrutura de dados completa contendo os metadados das matérias e as aulas aninhadas.
-
-3. 📄 **`output/planos_ensino.csv`**:
-   Exportação tradicional em tabela plana unificada.
+### 5. Executar a Automação
+- **Mais Fácil (Windows)**: Dê um duplo clique no arquivo [`iniciar.bat`](file:///C:/Users/luanz/Desktop/horarios%20das%20disciplinas%20SATC/iniciar.bat).
+- **Via Terminal**: Execute o comando `npm start`.
 
 ---
 
-## 🛠️ Tecnologias Utilizadas
-- [Playwright](https://playwright.dev/) - Navegação automatizada
-- [exceljs](https://github.com/exceljs/exceljs) - Geração e estilização de planilhas Excel avançadas
-- [dotenv](https://github.com/motdotla/dotenv) - Gestão segura de dados sensíveis
+## 🔗 Link para o Segundo Projeto (Dashboard)
+Acesse a segunda parte do projeto para visualizar os dados de forma moderna:
+👉 **[Discy — Painel Acadêmico Pessoal Premium](https://github.com/Luan-zanardo/Discy)**

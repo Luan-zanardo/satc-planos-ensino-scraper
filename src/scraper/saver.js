@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import ExcelJS from 'exceljs';
+import { createClient } from '@supabase/supabase-js';
 
 /**
  * Escapes values for CSV storage according to RFC 4180.
@@ -331,3 +332,148 @@ export async function saveExcelResults(results, outputDir) {
   await workbook.xlsx.writeFile(xlsxPath);
   return xlsxPath;
 }
+
+/**
+ * Saves extracted plans directly to a Supabase database.
+ * @param {Array} results - Scraped teaching plans.
+ */
+export async function saveToSupabase(results) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    console.error('\n[ERROR] SUPABASE_URL ou SUPABASE_KEY não estão configurados no arquivo .env');
+    console.error('Por favor, edite seu arquivo .env e adicione essas variáveis para salvar no banco de dados.');
+    throw new Error('Supabase credentials missing.');
+  }
+
+  console.log('\n[INFO] Conectando ao Supabase...');
+  const supabase = createClient(supabaseUrl, supabaseKey);
+
+  console.log('[INFO] Sincronizando dados com o Supabase...');
+  let totalInserido = 0;
+
+  for (const disc of results) {
+    if (disc.error) {
+      console.log(`[WARNING] Pulando inserção de disciplina com erro de scraping: ${disc.disciplina}`);
+      continue;
+    }
+
+    try {
+      // 1. Verificar se a disciplina já existe pelo nome, turma e período
+      const { data: existing, error: findError } = await supabase
+        .from('disciplinas')
+        .select('id')
+        .eq('nome', disc.disciplina)
+        .eq('turma', disc.turma || '')
+        .eq('periodo', disc.periodo || '')
+        .maybeSingle();
+
+      if (findError) {
+        console.error(`[ERROR] Erro ao buscar disciplina "${disc.disciplina}":`, findError.message);
+        continue;
+      }
+
+      let disciplinaId;
+      if (existing) {
+        disciplinaId = existing.id;
+        console.log(`[INFO] Disciplina "${disc.disciplina}" encontrada no banco (ID: ${disciplinaId}). Atualizando metadados...`);
+        
+        // Atualiza metadados caso tenham mudado
+        const { error: updateError } = await supabase
+          .from('disciplinas')
+          .update({
+            professor: disc.professor,
+            fase: disc.fase,
+            horario: disc.horario,
+            sala: disc.sala,
+            modalidade: disc.modalidade_disciplina,
+            creditos: disc.creditos,
+            professor_email: disc.professor_email
+          })
+          .eq('id', disciplinaId);
+
+        if (updateError) {
+          console.error(`[ERROR] Erro ao atualizar disciplina:`, updateError.message);
+        }
+
+        // Deleta as aulas antigas para reinserir as atuais atualizadas
+        const { error: deleteError } = await supabase
+          .from('aulas')
+          .delete()
+          .eq('disciplina_id', disciplinaId);
+
+        if (deleteError) {
+          console.error(`[ERROR] Erro ao limpar aulas antigas:`, deleteError.message);
+        }
+      } else {
+        console.log(`[INFO] Cadastrando nova disciplina: "${disc.disciplina}"...`);
+        const { data: inserted, error: insertError } = await supabase
+          .from('disciplinas')
+          .insert({
+            nome: disc.disciplina,
+            professor: disc.professor,
+            turma: disc.turma || '',
+            periodo: disc.periodo || '',
+            fase: disc.fase,
+            horario: disc.horario,
+            sala: disc.sala,
+            modalidade: disc.modalidade_disciplina,
+            creditos: disc.creditos,
+            professor_email: disc.professor_email
+          })
+          .select('id')
+          .single();
+
+        if (insertError) {
+          console.error(`[ERROR] Erro ao cadastrar disciplina "${disc.disciplina}":`, insertError.message);
+          continue;
+        }
+        disciplinaId = inserted.id;
+      }
+
+      // 2. Inserir as aulas/conteúdo programático se houver
+      if (disc.conteudo_programatico && disc.conteudo_programatico.length > 0) {
+        const aulasToInsert = disc.conteudo_programatico.map(item => {
+          let formattedDate = null;
+          if (item.data) {
+            const parts = item.data.split('/');
+            if (parts.length === 3) {
+              formattedDate = `${parts[2]}-${parts[1]}-${parts[0]}`; // Formato ISO YYYY-MM-DD para o tipo DATE
+            }
+          }
+
+          return {
+            disciplina_id: disciplinaId,
+            numero: item.numero,
+            data: formattedDate,
+            dia_da_semana: getDiaDaSemana(item.data),
+            modalidade: getModalidade(item.texto_original),
+            tipo: getTipoAtividade(item.descricao || item.texto_original),
+            descricao: item.descricao || '',
+            texto_original: item.texto_original || ''
+          };
+        });
+
+        const { error: aulasError } = await supabase
+          .from('aulas')
+          .insert(aulasToInsert);
+
+        if (aulasError) {
+          console.error(`[ERROR] Erro ao inserir aulas para "${disc.disciplina}":`, aulasError.message);
+        } else {
+          console.log(`[OK] ${aulasToInsert.length} aulas salvas para "${disc.disciplina}".`);
+          totalInserido += aulasToInsert.length;
+        }
+      } else {
+        console.log(`[INFO] Nenhuma aula encontrada para "${disc.disciplina}".`);
+      }
+
+    } catch (err) {
+      console.error(`[ERROR] Erro inesperado ao salvar no Supabase para "${disc.disciplina}":`, err.message);
+    }
+  }
+
+  console.log(`\n[OK] Sincronização com o Supabase concluída! Total de aulas processadas: ${totalInserido}`);
+}
+
